@@ -1,0 +1,1477 @@
+diff --git a/packages/mermaid/src/diagrams/sequence/parser/sequenceDiagram.jison b/packages/mermaid/src/diagrams/sequence/parser/sequenceDiagram.jison
+index f6339d04d140037bac12027d7a25758217dab6f5..3baa59fac5d8cdfc9f8afb525f2266b2a32cceb1 100644
+--- a/packages/mermaid/src/diagrams/sequence/parser/sequenceDiagram.jison
++++ b/packages/mermaid/src/diagrams/sequence/parser/sequenceDiagram.jison
+@@ -34,6 +34,9 @@
+ <CONFIG>\}                                                      { this.popState(); this.popState(); return 'CONFIG_END'; }
+ <ID>[^<>:\n,;@\s]+(?=\s*\@\{)                                   { yytext = yytext.trim(); return 'ACTOR'; }
+ <ID>[^<>:\n,;@\s]+(?=\s+as\s)                                   { yytext = yytext.trim(); this.begin('ALIAS'); return 'ACTOR'; }
++<ID>[^<>:\n,;@]+(?=\s*":::")                                     { yytext = yytext.trim(); return 'ACTOR'; }
++<ID>":::"[A-Za-z0-9_-]+(?=\s+as\s)                              { yytext = yytext.substring(3); this.begin('ALIAS'); return 'CLASS_NAME'; }
++<ID>":::"[A-Za-z0-9_-]+                                         { yytext = yytext.substring(3); this.popState(); return 'CLASS_NAME'; }
+ <ID>[^<>:\n,;@]+(?=\s*[\n;#]|$)                                 { yytext = yytext.trim(); this.popState(); return 'ACTOR'; }
+ <ID>[^<>:\n,;@]*\<[^\n]*                                        { this.popState(); return 'INVALID'; }
+ <ID>[^\n]+                                                      { yytext = yytext.trim(); this.popState(); return 'INVALID'; }
+@@ -41,6 +44,7 @@
+ "participant"                                                   { this.begin('ID'); return 'participant'; }
+ "actor"                                                   		{ this.begin('ID'); return 'participant_actor'; }
+ "create"                                                        return 'create';
++"future"(?=[ \t]+(?:participant|actor)[ \t])                    return 'future';
+ "destroy"                                                       { this.begin('ID'); return 'destroy'; }
+ <ALIAS>"as"                                                     { this.popState(); this.popState(); this.begin('LINE'); return 'AS'; }
+ <ALIAS>(?:)                                                     { this.popState(); this.popState(); return 'NEWLINE'; }
+@@ -117,7 +121,8 @@ accDescr\s*"{"\s*                                { this.begin("acc_descr_multili
+ \/\/\-                                                          return 'STICK_ARROW_TOP_REVERSE';
+ \\\\\-                                                          return 'STICK_ARROW_BOTTOM_REVERSE';
+ 
+-":"(?:(?:no)?wrap:)?[^#\n;]*                                    return 'TXT';
++":::"[A-Za-z0-9_-]+[ \t]*":"(?!":")(?:(?:no)?wrap:)?(?:\]\([^()\s]*\)|[^#\n;])* return 'TXT';
++":"(?:(?:no)?wrap:)?(?:\]\([^()\s]*\)|[^#\n;])*                  return 'TXT';
+ ":"                             								return 'TXT';
+ "+"                                                             return '+';
+ "-"                                                             return '-';
+@@ -159,6 +164,7 @@ box_section
+ box_line
+ 	: SPACE participant_statement { $$ = $2 }
+ 	| participant_statement { $$ = $1 }
++	| 'future' participant_statement {$2.type='futureParticipant'; $$=$2;}
+ 	| NEWLINE { $$=[]; }
+ 	;
+ 
+@@ -166,6 +172,7 @@ box_line
+ statement
+ 	: participant_statement
+ 	| 'create' participant_statement {$2.type='createParticipant'; $$=$2;}
++	| 'future' participant_statement {$2.type='futureParticipant'; $$=$2;}
+ 	| 'box' restOfLine box_section end
+ 	{
+ 		$3.unshift({type: 'boxStart', boxData:yy.parseBoxData($2) });
+@@ -190,23 +197,23 @@ statement
+   | acc_descr_multiline_value { $$=$1.trim();yy.setAccDescription($$); }
+ 	| 'loop' restOfLine document end
+ 	{
+-		$3.unshift({type: 'loopStart', loopText:yy.parseMessage($2), signalType: yy.LINETYPE.LOOP_START});
++		$3.unshift({type: 'loopStart', loopText:yy.parseFrame($2), signalType: yy.LINETYPE.LOOP_START});
+ 		$3.push({type: 'loopEnd', loopText:$2, signalType: yy.LINETYPE.LOOP_END});
+ 		$$=$3;}
+ 	| 'rect' restOfLine document end
+ 	{
+-		$3.unshift({type: 'rectStart', color:yy.parseMessage($2), signalType: yy.LINETYPE.RECT_START });
++		$3.unshift({type: 'rectStart', color:yy.parseFrame($2), signalType: yy.LINETYPE.RECT_START });
+ 		$3.push({type: 'rectEnd', color:yy.parseMessage($2), signalType: yy.LINETYPE.RECT_END });
+ 		$$=$3;}
+ 	| opt restOfLine document end
+ 	{
+-		$3.unshift({type: 'optStart', optText:yy.parseMessage($2), signalType: yy.LINETYPE.OPT_START});
++		$3.unshift({type: 'optStart', optText:yy.parseFrame($2), signalType: yy.LINETYPE.OPT_START});
+ 		$3.push({type: 'optEnd', optText:yy.parseMessage($2), signalType: yy.LINETYPE.OPT_END});
+ 		$$=$3;}
+ 	| alt restOfLine else_sections end
+ 	{
+ 		// Alt start
+-		$3.unshift({type: 'altStart', altText:yy.parseMessage($2), signalType: yy.LINETYPE.ALT_START});
++		$3.unshift({type: 'altStart', altText:yy.parseFrame($2), signalType: yy.LINETYPE.ALT_START});
+ 		// Content in alt is already in $3
+ 		// End
+ 		$3.push({type: 'altEnd', signalType: yy.LINETYPE.ALT_END});
+@@ -214,7 +221,7 @@ statement
+ 	| par restOfLine par_sections end
+ 	{
+ 		// Parallel start
+-		$3.unshift({type: 'parStart', parText:yy.parseMessage($2), signalType: yy.LINETYPE.PAR_START});
++		$3.unshift({type: 'parStart', parText:yy.parseFrame($2), signalType: yy.LINETYPE.PAR_START});
+ 		// Content in par is already in $3
+ 		// End
+ 		$3.push({type: 'parEnd', signalType: yy.LINETYPE.PAR_END});
+@@ -222,7 +229,7 @@ statement
+ 	| par_over restOfLine par_sections end
+ 	{
+ 		// Parallel (overlapped) start
+-		$3.unshift({type: 'parStart', parText:yy.parseMessage($2), signalType: yy.LINETYPE.PAR_OVER_START});
++		$3.unshift({type: 'parStart', parText:yy.parseFrame($2), signalType: yy.LINETYPE.PAR_OVER_START});
+ 		// Content in par is already in $3
+ 		// End
+ 		$3.push({type: 'parEnd', signalType: yy.LINETYPE.PAR_END});
+@@ -230,14 +237,14 @@ statement
+ 	| critical restOfLine option_sections end
+ 	{
+ 		// critical start
+-		$3.unshift({type: 'criticalStart', criticalText:yy.parseMessage($2), signalType: yy.LINETYPE.CRITICAL_START});
++		$3.unshift({type: 'criticalStart', criticalText:yy.parseFrame($2), signalType: yy.LINETYPE.CRITICAL_START});
+ 		// Content in critical is already in $3
+ 		// critical end
+ 		$3.push({type: 'criticalEnd', signalType: yy.LINETYPE.CRITICAL_END});
+ 		$$=$3;}
+ 	| break restOfLine document end
+ 	{
+-		$3.unshift({type: 'breakStart', breakText:yy.parseMessage($2), signalType: yy.LINETYPE.BREAK_START});
++		$3.unshift({type: 'breakStart', breakText:yy.parseFrame($2), signalType: yy.LINETYPE.BREAK_START});
+ 		$3.push({type: 'breakEnd', optText:yy.parseMessage($2), signalType: yy.LINETYPE.BREAK_END});
+ 		$$=$3;}
+ 	;
+@@ -261,10 +268,10 @@ else_sections
+ 	;
+ 
+ participant_statement
+-	: 'participant' actor 'AS' restOfLine 'NEWLINE' {$2.draw='participant'; $2.type='addParticipant';$2.description=yy.parseMessage($4); $$=$2;}
+-	| 'participant' actor 'NEWLINE' {$2.draw='participant'; $2.type='addParticipant';$$=$2;}
+-	| 'participant_actor' actor 'AS' restOfLine 'NEWLINE' {$2.draw='actor'; $2.type='addParticipant';$2.description=yy.parseMessage($4); $$=$2;}
+-	| 'participant_actor' actor 'NEWLINE' {$2.draw='actor'; $2.type='addParticipant'; $$=$2;}
++	: 'participant' declared_actor 'AS' restOfLine 'NEWLINE' {$2.draw='participant'; $2.type='addParticipant';$2.description=yy.parseMessage($4); $$=$2;}
++	| 'participant' declared_actor 'NEWLINE' {$2.draw='participant'; $2.type='addParticipant';$$=$2;}
++	| 'participant_actor' declared_actor 'AS' restOfLine 'NEWLINE' {$2.draw='actor'; $2.type='addParticipant';$2.description=yy.parseMessage($4); $$=$2;}
++	| 'participant_actor' declared_actor 'NEWLINE' {$2.draw='actor'; $2.type='addParticipant'; $$=$2;}
+ 	| 'destroy' actor 'NEWLINE' {$2.type='destroyParticipant'; $$=$2;}
+     | 'participant' actor_with_config 'AS' restOfLine 'NEWLINE' {$2.draw='participant'; $2.type='addParticipant'; $2.description=yy.parseMessage($4); $$=$2;}
+     | 'participant' actor_with_config 'NEWLINE' {$2.draw='participant'; $2.type='addParticipant'; $$=$2;}
+@@ -355,6 +362,11 @@ signal
+ 	{ $$ = [$1,$3,{type: 'addMessage', from:$1.actor, to:$3.actor, signalType:$2, msg:$4}]}
+ 	;
+ 
++declared_actor
++    : actor { $$ = $1; }
++    | ACTOR CLASS_NAME { $$ = { type: 'addParticipant', actor: $1, cssClass: $2 }; }
++    ;
++
+ actor_with_config
+     : ACTOR config_object
+       {
+@@ -418,7 +430,7 @@ signaltype
+ 	;
+ 
+ text2
+-  : TXT {$$ = yy.parseMessage($1.trim().substring(1)) }
++  : TXT {$$ = yy.parseText($1) }
+   ;
+ 
+ %%
+\ No newline at end of file
+diff --git a/packages/mermaid/src/diagrams/sequence/sequenceDb.ts b/packages/mermaid/src/diagrams/sequence/sequenceDb.ts
+index 3d79b9ea6164ed9d2c2de2cb0e49c48e173fea8b..31c02d9158bff00b3f8b82a589c49a4823ae93a7 100644
+--- a/packages/mermaid/src/diagrams/sequence/sequenceDb.ts
++++ b/packages/mermaid/src/diagrams/sequence/sequenceDb.ts
+@@ -3,7 +3,7 @@ import * as yaml from 'js-yaml';
+ import type { DiagramDB } from '../../diagram-api/types.js';
+ import { log } from '../../logger.js';
+ import { ImperativeState } from '../../utils/imperativeState.js';
+-import { sanitizeText } from '../common/common.js';
++import { hasKatex, sanitizeText } from '../common/common.js';
+ import {
+   clear as commonClear,
+   getAccDescription,
+@@ -13,6 +13,9 @@ import {
+   setAccTitle,
+   setDiagramTitle,
+ } from '../common/commonDb.js';
++import type { SequenceStyle, StyleStatement } from './sequenceStyles.js';
++import { isBold } from './sequenceStyles.js';
++import { hasBold, markBold, markText } from './sequenceText.js';
+ import type { Actor, AddMessageParams, Box, Message, Note } from './types.js';
+ import type { ParticipantMetaData } from '../../types.js';
+ 
+@@ -21,6 +24,11 @@ interface SequenceState {
+   actors: Map<string, Actor>;
+   createdActors: Map<string, number>;
+   destroyedActors: Map<string, number>;
++  futureActors: Set<string>;
++  styleClasses: Map<string, SequenceStyle>;
++  actorClasses: Map<string, string[]>;
++  actorStyles: Map<string, SequenceStyle>;
++  textLinks: string[];
+   boxes: Box[];
+   messages: Message[];
+   notes: Note[];
+@@ -118,6 +126,11 @@ export class SequenceDB implements DiagramDB {
+     actors: new Map(),
+     createdActors: new Map(),
+     destroyedActors: new Map(),
++    futureActors: new Set(),
++    styleClasses: new Map(),
++    actorClasses: new Map(),
++    actorStyles: new Map(),
++    textLinks: [],
+     boxes: [],
+     messages: [],
+     notes: [],
+@@ -133,6 +146,8 @@ export class SequenceDB implements DiagramDB {
+     this.apply = this.apply.bind(this);
+     this.parseBoxData = this.parseBoxData.bind(this);
+     this.parseMessage = this.parseMessage.bind(this);
++    this.parseText = this.parseText.bind(this);
++    this.parseFrame = this.parseFrame.bind(this);
+ 
+     this.clear();
+ 
+@@ -142,12 +157,13 @@ export class SequenceDB implements DiagramDB {
+     this.PLACEMENT = PLACEMENT;
+   }
+ 
+-  public addBox(data: { text: string; color: string; wrap: boolean }) {
++  public addBox(data: { text: string; color: string; wrap: boolean; cssClass?: string }) {
+     this.state.records.boxes.push({
+       name: data.text,
+       wrap: data.wrap ?? this.autoWrap(),
+       fill: data.color,
+       actorKeys: [],
++      ...(data.cssClass && { cssClass: data.cssClass }),
+     });
+     this.state.records.currentBox = this.state.records.boxes.slice(-1)[0];
+   }
+@@ -230,6 +246,13 @@ export class SequenceDB implements DiagramDB {
+     this.state.records.prevActor = id;
+   }
+ 
++  private addActorClass(id: string, cssClass?: string) {
++    if (cssClass) {
++      const { actorClasses } = this.state.records;
++      actorClasses.set(id, [...(actorClasses.get(id) ?? []), cssClass]);
++    }
++  }
++
+   private activationCount(part: string) {
+     let i;
+     let count = 0;
+@@ -272,7 +295,7 @@ export class SequenceDB implements DiagramDB {
+   public addSignal(
+     idFrom?: Message['from'],
+     idTo?: Message['to'],
+-    message?: { text: string; wrap: boolean },
++    message?: { text: string; wrap: boolean; cssClass?: string },
+     messageType?: number,
+     activate = false,
+     centralConnection?: number
+@@ -298,11 +321,12 @@ export class SequenceDB implements DiagramDB {
+       id: this.state.records.messages.length.toString(),
+       from: idFrom,
+       to: idTo,
+-      message: message?.text ?? '',
++      message: this.formatText(message?.text ?? '', messageType),
+       wrap: message?.wrap ?? this.autoWrap(),
+       type: messageType,
+       activate,
+       centralConnection: centralConnection ?? 0,
++      ...(message?.cssClass && { cssClass: message.cssClass }),
+     });
+     return true;
+   }
+@@ -388,10 +412,121 @@ export class SequenceDB implements DiagramDB {
+     return message;
+   }
+ 
++  /** The text of a message or note with its colon, which can start with a class: `:::fail: no answer` */
++  public parseText(str: string) {
++    const match = /^:::([\w-]+)[\t ]*(:(?!:).*)$/.exec(str.trim());
++    const [cssClass, text] = match ? [match[1], match[2]] : [undefined, str.trim()];
++    const message = this.parseMessage(text.substring(1));
++    return cssClass ? { ...message, cssClass } : message;
++  }
++
++  /** The text after `loop`, `alt`, `rect` and so on, which can start with a class: `loop:::retry` */
++  public parseFrame(str: string) {
++    const { cssClass, text } = this.splitClass(str);
++    const message = this.parseMessage(text);
++    return cssClass ? { ...message, cssClass } : message;
++  }
++
++  private splitClass(str: string): { cssClass?: string; text: string } {
++    const match = /^\s*:::([\w-]+)(?:\s+(.*))?$/.exec(str);
++    return match ? { cssClass: match[1], text: match[2] ?? '' } : { text: str };
++  }
++
++  /** Bold, italic and links. The color of a `rect` and formulas are left as they are. */
++  private formatText(text: string, messageType?: number): string {
++    const { RECT_START, RECT_END, NOTE, LOOP_START, PAR_OVER_START } = this.LINETYPE;
++    if (!text || messageType === RECT_START || messageType === RECT_END || hasKatex(text)) {
++      return text;
++    }
++    const isFrame =
++      messageType !== undefined &&
++      messageType >= LOOP_START &&
++      messageType <= PAR_OVER_START &&
++      messageType !== this.LINETYPE.SOLID_POINT &&
++      messageType !== this.LINETYPE.DOTTED_POINT;
++    return markText(
++      text,
++      isFrame && messageType !== NOTE ? undefined : this.state.records.textLinks
++    );
++  }
++
++  public getTextLinks() {
++    return this.state.records.textLinks;
++  }
++
++  public addStyleStatements(statements: StyleStatement[]) {
++    const { actors, actorClasses, actorStyles, styleClasses } = this.state.records;
++    for (const statement of statements) {
++      if (statement.type === 'classDef') {
++        for (const name of statement.names) {
++          styleClasses.set(name, { ...styleClasses.get(name), ...statement.style });
++        }
++        continue;
++      }
++      for (const id of statement.actors) {
++        if (!actors.has(id)) {
++          log.warn(`Sequence diagram: there is no participant "${id}" to style`);
++        } else if (statement.type === 'class') {
++          actorClasses.set(id, [...(actorClasses.get(id) ?? []), statement.name]);
++        } else {
++          actorStyles.set(id, { ...actorStyles.get(id), ...statement.style });
++        }
++      }
++    }
++  }
++
++  /** Text that a class makes bold gets its space as bold text. */
++  public markBoldMessages() {
++    for (const msg of this.state.records.messages) {
++      if (
++        typeof msg.message === 'string' &&
++        msg.message &&
++        msg.type !== this.LINETYPE.RECT_START &&
++        !hasKatex(msg.message) &&
++        !hasBold(msg.message) &&
++        isBold(this.getClassStyle(msg.cssClass))
++      ) {
++        msg.message = markBold(msg.message);
++      }
++    }
++  }
++
++  /** The style of a message, note, frame or box. */
++  public getClassStyle(cssClass?: string): SequenceStyle | undefined {
++    if (!cssClass) {
++      return undefined;
++    }
++    const style = this.state.records.styleClasses.get(cssClass);
++    if (!style) {
++      log.warn(`Sequence diagram: the class "${cssClass}" is not defined`);
++    }
++    return style;
++  }
++
++  /** The style of a participant: its classes in the order they were given, then its own style. */
++  public getActorStyle(id: string): SequenceStyle | undefined {
++    const { actorClasses, actorStyles } = this.state.records;
++    if (!actorClasses.has(id) && !actorStyles.has(id)) {
++      return undefined;
++    }
++    const classes = (actorClasses.get(id) ?? []).map((name) => this.getClassStyle(name));
++    return Object.assign({}, ...classes, actorStyles.get(id));
++  }
++
++  public checkFutureActors() {
++    const open = [...this.state.records.futureActors];
++    if (open.length > 0) {
++      throw new Error(
++        `A future participant needs a "create participant" later in the diagram: ${open.join(', ')}`
++      );
++    }
++  }
++
+   // We expect the box statement to be color first then description
+   // The color can be rgb,rgba,hsl,hsla, or css code names  #hex codes are not supported for now because of the way the char # is handled
+   // We extract first segment as color, the rest of the line is considered as text
+-  public parseBoxData(str: string) {
++  public parseBoxData(line: string) {
++    const { cssClass, text: str } = this.splitClass(line);
+     const match = /^((?:rgba?|hsla?)\s*\(.*\)|\w*)(.*)$/.exec(str);
+     let color = match?.[1] ? match[1].trim() : 'transparent';
+     let title = match?.[2] ? match[2].trim() : undefined;
+@@ -415,6 +550,7 @@ export class SequenceDB implements DiagramDB {
+       text: cleanedText ? sanitizeText(cleanedText, getConfig()) : undefined,
+       color,
+       wrap,
++      ...(cssClass && { cssClass }),
+     };
+   }
+ 
+@@ -425,12 +561,13 @@ export class SequenceDB implements DiagramDB {
+   public addNote(
+     actor: { actor: string },
+     placement: Message['placement'],
+-    message: { text: string; wrap?: boolean }
++    message: { text: string; wrap?: boolean; cssClass?: string }
+   ) {
++    const text = this.formatText(message.text, this.LINETYPE.NOTE);
+     const note: Note = {
+       actor: actor,
+       placement: placement,
+-      message: message.text,
++      message: text,
+       wrap: message.wrap ?? this.autoWrap(),
+     };
+ 
+@@ -442,10 +579,11 @@ export class SequenceDB implements DiagramDB {
+       id: this.state.records.messages.length.toString(),
+       from: actors[0],
+       to: actors[1],
+-      message: message.text,
++      message: text,
+       wrap: message.wrap ?? this.autoWrap(),
+       type: this.LINETYPE.NOTE,
+       placement: placement,
++      ...(message.cssClass && { cssClass: message.cssClass }),
+     });
+   }
+ 
+@@ -577,8 +715,31 @@ export class SequenceDB implements DiagramDB {
+           break;
+         case 'addParticipant':
+           this.addActor(param.actor, param.actor, param.description, param.draw, param.config);
++          this.addActorClass(param.actor, param.cssClass);
++          break;
++        case 'futureParticipant':
++          if (this.state.records.actors.has(param.actor)) {
++            throw new Error(
++              `The participant ${param.actor} exists already and can't be a future one`
++            );
++          }
++          this.addActor(param.actor, param.actor, param.description, param.draw, param.config);
++          this.addActorClass(param.actor, param.cssClass);
++          this.state.records.futureActors.add(param.actor);
+           break;
+         case 'createParticipant':
++          this.addActorClass(param.actor, param.cssClass);
++          if (this.state.records.futureActors.delete(param.actor)) {
++            // It has its place already, and its box. What is written here wins over the declaration.
++            const actor = this.getActor(param.actor);
++            if (param.description?.text) {
++              actor.description = param.description.text;
++              actor.wrap = param.description.wrap ?? this.autoWrap();
++            }
++            this.state.records.lastCreated = param.actor;
++            this.state.records.createdActors.set(param.actor, this.state.records.messages.length);
++            break;
++          }
+           if (this.state.records.actors.has(param.actor)) {
+             throw new Error(
+               "It is not possible to have actors with the same id, even if one is destroyed before the next is created. Use 'AS' aliases to simulate the behavior"
+@@ -620,6 +781,13 @@ export class SequenceDB implements DiagramDB {
+           this.addDetails(param.actor, param.text);
+           break;
+         case 'addMessage':
++          for (const id of [param.from, param.to]) {
++            if (this.state.records.futureActors.has(id)) {
++              throw new Error(
++                `The future participant ${id} is used before "create participant ${id}"`
++              );
++            }
++          }
+           if (this.state.records.lastCreated) {
+             if (param.to !== this.state.records.lastCreated) {
+               throw new Error(
+diff --git a/packages/mermaid/src/diagrams/sequence/sequenceDiagram.ts b/packages/mermaid/src/diagrams/sequence/sequenceDiagram.ts
+index f2b701712628d522892e5ab5d456517fbeb52ad2..fe50227bfaf302f6837e699a5d696b2fb6da1fd2 100644
+--- a/packages/mermaid/src/diagrams/sequence/sequenceDiagram.ts
++++ b/packages/mermaid/src/diagrams/sequence/sequenceDiagram.ts
+@@ -1,12 +1,27 @@
+-import type { DiagramDefinition } from '../../diagram-api/types.js';
++import type { DiagramDefinition, ParserDefinition } from '../../diagram-api/types.js';
+ // @ts-ignore: JISON doesn't support types
+-import parser from './parser/sequenceDiagram.jison';
++import jisonParser from './parser/sequenceDiagram.jison';
+ import { SequenceDB } from './sequenceDb.js';
++import { extractStyleStatements } from './sequenceStyles.js';
+ import styles from './styles.js';
+ import { setConfig } from '../../diagram-api/diagramAPI.js';
+ import renderer from './sequenceRenderer.js';
+ import type { MermaidConfig } from '../../config.type.js';
+ 
++const parser: ParserDefinition = {
++  parser: jisonParser.parser,
++  parse: (input: string) => {
++    const { text, statements } = extractStyleStatements(input);
++    jisonParser.parse(text);
++    const db = jisonParser.parser.yy;
++    if (db instanceof SequenceDB) {
++      db.addStyleStatements(statements);
++      db.checkFutureActors();
++      db.markBoldMessages();
++    }
++  },
++};
++
+ export const diagram: DiagramDefinition = {
+   parser,
+   get db() {
+diff --git a/packages/mermaid/src/diagrams/sequence/sequenceRenderer.ts b/packages/mermaid/src/diagrams/sequence/sequenceRenderer.ts
+index 0601351a71c35373181d0519ad8952658c3fe19c..523e3131f47fa4c636c281603fd2dd7cc0314bf3 100644
+--- a/packages/mermaid/src/diagrams/sequence/sequenceRenderer.ts
++++ b/packages/mermaid/src/diagrams/sequence/sequenceRenderer.ts
+@@ -12,6 +12,14 @@ import utils from '../../utils.js';
+ import { configureSvgSize } from '../../setupGraphViewbox.js';
+ import type { Diagram } from '../../Diagram.js';
+ import { PARTICIPANT_TYPE } from './sequenceDb.js';
++import {
++  drawStyled,
++  styleActor,
++  styleArea,
++  styleFrame,
++  styleMessage,
++  styleNote,
++} from './sequenceStyles.js';
+ 
+ let conf = {};
+ 
+@@ -179,6 +187,7 @@ export const bounds = {
+       width: title.width,
+       height: 0,
+       fill: fill,
++      cssClass: title.cssClass,
+     };
+   },
+   newLoop: function (title = { message: undefined, wrap: false, width: undefined }, fill) {
+@@ -240,7 +249,7 @@ interface NoteModel {
+  * @param elem - The diagram to draw to.
+  * @param noteModel - Note model options.
+  */
+-const drawNote = async function (elem: any, noteModel: NoteModel, id: string) {
++const drawNote = async function (elem: any, noteModel: NoteModel, id: string, links?: string[]) {
+   bounds.bumpVerticalPos(conf.boxMargin);
+   noteModel.height = conf.boxMargin;
+   noteModel.starty = bounds.getVerticalPos();
+@@ -260,6 +269,7 @@ const drawNote = async function (elem: any, noteModel: NoteModel, id: string) {
+   textObj.width = rect.width;
+   textObj.dy = '1em';
+   textObj.text = noteModel.message;
++  textObj.links = links;
+   textObj.class = 'noteText';
+   textObj.fontFamily = conf.noteFontFamily;
+   textObj.fontSize = conf.noteFontSize;
+@@ -475,6 +485,7 @@ export const drawMessage = async function (
+   textObj.class = 'messageText';
+   textObj.dy = '1em';
+   textObj.text = message;
++  textObj.links = diagObj.db.getTextLinks?.();
+   textObj.fontFamily = conf.messageFontFamily;
+   textObj.fontSize = conf.messageFontSize;
+   textObj.fontWeight = conf.messageFontWeight;
+@@ -823,7 +834,12 @@ export const drawActors = async function (
+     for (const actorKey of actorKeys) {
+       const actor = actors.get(actorKey);
+       // Draw the box with the attached line
+-      await svgDraw.drawActor(diagram, actor, conf, false, diagramId, diagObj, actorIndexMap);
++      await drawStyled(
++        diagram,
++        () => svgDraw.drawActor(diagram, actor, conf, false, diagramId, diagObj, actorIndexMap),
++        diagObj?.db.getActorStyle?.(actorKey),
++        styleActor
++      );
+     }
+   } else {
+     let maxHeight = 0;
+@@ -833,14 +849,11 @@ export const drawActors = async function (
+       if (!actor.stopy) {
+         actor.stopy = bounds.getVerticalPos();
+       }
+-      const height = await svgDraw.drawActor(
++      const height = await drawStyled(
+         diagram,
+-        actor,
+-        conf,
+-        true,
+-        diagramId,
+-        diagObj,
+-        actorIndexMap
++        () => svgDraw.drawActor(diagram, actor, conf, true, diagramId, diagObj, actorIndexMap),
++        diagObj?.db.getActorStyle?.(actorKey),
++        styleActor
+       );
+       maxHeight = common.getMax(maxHeight, height);
+     }
+@@ -1142,6 +1155,21 @@ export const draw = async function (_text: string, id: string, _version: string,
+   let sequenceIndexStep = 1;
+   const messagesToDraw = [];
+   const backgrounds = [];
++
++  const drawFrame = (loopModel, label: string, msg) => {
++    const style = diagObj.db.getClassStyle(loopModel.cssClass);
++    if (style?.fill) {
++      const { startx, starty, stopx, stopy } = loopModel;
++      backgrounds.push({ startx, starty, stopx, stopy, fill: style.fill, isFrame: true });
++    }
++    return drawStyled(
++      diagram,
++      () => svgDraw.drawLoop(diagram, loopModel, label, conf, msg),
++      style,
++      styleFrame
++    );
++  };
++
+   let index = 0;
+   for (const msg of messages) {
+     let loopModel, noteModel, msgModel;
+@@ -1150,7 +1178,12 @@ export const draw = async function (_text: string, id: string, _version: string,
+       case diagObj.db.LINETYPE.NOTE:
+         bounds.resetVerticalPos();
+         noteModel = msg.noteModel;
+-        await drawNote(diagram, noteModel, msg.id);
++        await drawStyled(
++          diagram,
++          () => drawNote(diagram, noteModel, msg.id, diagObj.db.getTextLinks()),
++          diagObj.db.getClassStyle(msg.cssClass),
++          styleNote
++        );
+         break;
+       case diagObj.db.LINETYPE.ACTIVE_START:
+         bounds.newActivation(msg, diagram, actors);
+@@ -1175,7 +1208,7 @@ export const draw = async function (_text: string, id: string, _version: string,
+         break;
+       case diagObj.db.LINETYPE.LOOP_END:
+         loopModel = bounds.endLoop();
+-        await svgDraw.drawLoop(diagram, loopModel, 'loop', conf, msg);
++        await drawFrame(loopModel, 'loop', msg);
+         bounds.bumpVerticalPos(loopModel.stopy - bounds.getVerticalPos());
+         bounds.models.addLoop(loopModel);
+         break;
+@@ -1192,7 +1225,10 @@ export const draw = async function (_text: string, id: string, _version: string,
+               themeVariables?.actorBkg ||
+               'rgba(128, 128, 128, 0.5)';
+           }
+-          bounds.newLoop(undefined, fill);
++          bounds.newLoop(
++            { message: undefined, wrap: false, width: undefined, cssClass: message.cssClass },
++            fill
++          );
+         });
+         break;
+       case diagObj.db.LINETYPE.RECT_END:
+@@ -1212,7 +1248,7 @@ export const draw = async function (_text: string, id: string, _version: string,
+         break;
+       case diagObj.db.LINETYPE.OPT_END:
+         loopModel = bounds.endLoop();
+-        await svgDraw.drawLoop(diagram, loopModel, 'opt', conf, msg);
++        await drawFrame(loopModel, 'opt', msg);
+         bounds.bumpVerticalPos(loopModel.stopy - bounds.getVerticalPos());
+         bounds.models.addLoop(loopModel);
+         break;
+@@ -1236,7 +1272,7 @@ export const draw = async function (_text: string, id: string, _version: string,
+         break;
+       case diagObj.db.LINETYPE.ALT_END:
+         loopModel = bounds.endLoop();
+-        await svgDraw.drawLoop(diagram, loopModel, 'alt', conf, msg);
++        await drawFrame(loopModel, 'alt', msg);
+         bounds.bumpVerticalPos(loopModel.stopy - bounds.getVerticalPos());
+         bounds.models.addLoop(loopModel);
+         break;
+@@ -1262,7 +1298,7 @@ export const draw = async function (_text: string, id: string, _version: string,
+         break;
+       case diagObj.db.LINETYPE.PAR_END:
+         loopModel = bounds.endLoop();
+-        await svgDraw.drawLoop(diagram, loopModel, 'par', conf, msg);
++        await drawFrame(loopModel, 'par', msg);
+         bounds.bumpVerticalPos(loopModel.stopy - bounds.getVerticalPos());
+         bounds.models.addLoop(loopModel);
+         break;
+@@ -1295,7 +1331,7 @@ export const draw = async function (_text: string, id: string, _version: string,
+         break;
+       case diagObj.db.LINETYPE.CRITICAL_END:
+         loopModel = bounds.endLoop();
+-        await svgDraw.drawLoop(diagram, loopModel, 'critical', conf, msg);
++        await drawFrame(loopModel, 'critical', msg);
+         bounds.bumpVerticalPos(loopModel.stopy - bounds.getVerticalPos());
+         bounds.models.addLoop(loopModel);
+         break;
+@@ -1310,7 +1346,7 @@ export const draw = async function (_text: string, id: string, _version: string,
+         break;
+       case diagObj.db.LINETYPE.BREAK_END:
+         loopModel = bounds.endLoop();
+-        await svgDraw.drawLoop(diagram, loopModel, 'break', conf, msg);
++        await drawFrame(loopModel, 'break', msg);
+         bounds.bumpVerticalPos(loopModel.stopy - bounds.getVerticalPos());
+         bounds.models.addLoop(loopModel);
+         break;
+@@ -1387,12 +1423,24 @@ export const draw = async function (_text: string, id: string, _version: string,
+   await drawActors(diagram, actors, actorKeys, false, id, diagObj, actorIndexMap);
+ 
+   for (const e of messagesToDraw) {
+-    await drawMessage(diagram, e.messageModel, e.lineStartY, diagObj, e.msg, id);
++    await drawStyled(
++      diagram,
++      () => drawMessage(diagram, e.messageModel, e.lineStartY, diagObj, e.msg, id),
++      diagObj.db.getClassStyle(e.msg.cssClass),
++      styleMessage
++    );
+   }
+   if (conf.mirrorActors) {
+     await drawActors(diagram, actors, actorKeys, true, id, diagObj, actorIndexMap);
+   }
+-  backgrounds.forEach((e) => svgDraw.drawBackgroundRect(diagram, e));
++  for (const e of backgrounds) {
++    drawStyled(
++      diagram,
++      () => svgDraw.drawBackgroundRect(diagram, e),
++      e.isFrame ? undefined : diagObj.db.getClassStyle(e.cssClass),
++      styleArea
++    );
++  }
+   fixLifeLineHeights(diagram, actors, actorKeys, conf);
+ 
+   for (const box of bounds.models.boxes) {
+@@ -1404,7 +1452,12 @@ export const draw = async function (_text: string, id: string, _version: string,
+     box.stopx = box.startx + box.width + 2 * boxPadding;
+     box.stopy = box.starty + box.height + boxPadding * 0.75;
+     box.stroke = 'rgb(0,0,0, 0.5)';
+-    svgDraw.drawBox(diagram, box, conf);
++    drawStyled(
++      diagram,
++      () => svgDraw.drawBox(diagram, box, conf),
++      diagObj.db.getClassStyle(box.cssClass),
++      styleArea
++    );
+   }
+ 
+   if (hasBoxes) {
+diff --git a/packages/mermaid/src/diagrams/sequence/sequenceStyles.spec.ts b/packages/mermaid/src/diagrams/sequence/sequenceStyles.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0c6f7e46d48d98a43f04044bde6eff1dc9555ba6
+--- /dev/null
++++ b/packages/mermaid/src/diagrams/sequence/sequenceStyles.spec.ts
+@@ -0,0 +1,168 @@
++import { beforeEach, describe, expect, it } from 'vitest';
++import { addDiagrams } from '../../diagram-api/diagram-orchestration.js';
++import { setSiteConfig } from '../../diagram-api/diagramAPI.js';
++import mermaidAPI from '../../mermaidAPI.js';
++import { Diagram } from '../../Diagram.js';
++import type { SequenceDB } from './sequenceDb.js';
++import { extractStyleStatements, parseStyle } from './sequenceStyles.js';
++import { createRunReader, markText, stripTextMarks } from './sequenceText.js';
++
++addDiagrams();
++
++const parse = async (body: string) => {
++  const diagram = await Diagram.fromText(`sequenceDiagram\n${body}`);
++  return diagram.db as unknown as SequenceDB;
++};
++
++const runs = (text: string, links: string[] = []) =>
++  createRunReader()(markText(text, links))?.map(({ text, bold, italic, link }) =>
++    [bold && 'b', italic && 'i', link !== undefined && links[link], text].filter(Boolean).join(' ')
++  );
++
++describe('styles in sequence diagrams', () => {
++  beforeEach(() => {
++    mermaidAPI.reset();
++    setSiteConfig({ logLevel: 5 });
++  });
++
++  it('reads properties, also with # and commas in the values', () => {
++    expect(parseStyle('fill:#fee,stroke:rgb(1, 2, 3);color: red')).toEqual({
++      fill: '#fee',
++      stroke: 'rgb(1, 2, 3)',
++      color: 'red',
++    });
++  });
++
++  it.each([
++    'fill:url(https://example.com/a.svg#p)',
++    'fill:red}*{display:none',
++    'fill:red" onload="x',
++    'fill:red !important',
++    'fill:u\\72l(x)',
++    'filter:blur(2px)',
++    'font-size:40px',
++  ])('ignores %s', (text) => {
++    expect(parseStyle(text)).toEqual({});
++  });
++
++  it('keeps messages of participants that are named like a statement', () => {
++    const text =
++      'sequenceDiagram\nstyle guide->>B: color: red\nclass room->>B: x y\ntitle class A b';
++    expect(extractStyleStatements(text)).toEqual({ text, statements: [] });
++  });
++
++  it('keeps the line numbers of the rest', () => {
++    const { text } = extractStyleStatements('sequenceDiagram\nstyle A fill:red\nA->>B: x');
++    expect(text.split('\n')).toEqual(['sequenceDiagram', '', 'A->>B: x']);
++  });
++
++  it('keeps a message that starts with colons', async () => {
++    const db = await parse('A->>B:::std::move()');
++    expect(db.getMessages()[0].message).toBe('::std::move()');
++    expect(db.getMessages()[0].cssClass).toBeUndefined();
++  });
++
++  it('combines classes and the own style of a participant', async () => {
++    const db = await parse(`
++      classDef hot fill:#f00,stroke:#a00
++      classDef wide stroke-width:4
++      participant A:::hot as Alice
++      participant B
++      class A,B wide
++      style A fill:#fff
++      A->>B: hello`);
++    expect(db.getActorStyle('A')).toEqual({ fill: '#fff', stroke: '#a00', 'stroke-width': '4' });
++    expect(db.getActorStyle('B')).toEqual({ 'stroke-width': '4' });
++    expect(db.getActor('A').description).toBe('Alice');
++  });
++
++  it('reads the class of messages, notes, frames and boxes', async () => {
++    const db = await parse(`
++      box:::zone rgb(1, 2, 3) Team
++        participant A
++      end
++      A->>B:::hot: hello
++      Note over A:::cool: a note
++      loop:::cool every minute
++        A->>B: plain
++      end
++      rect:::hot rgb(1, 2, 3)
++        A->>B: plain
++      end`);
++    expect(db.getBoxes()[0]).toMatchObject({
++      name: 'Team',
++      fill: 'rgb(1, 2, 3)',
++      cssClass: 'zone',
++    });
++    const classes = db.getMessages().map(({ message, cssClass }) => [message, cssClass]);
++    expect(classes).toEqual([
++      ['hello', 'hot'],
++      ['a note', 'cool'],
++      ['every minute', 'cool'],
++      ['plain', undefined],
++      ['', undefined],
++      ['rgb(1, 2, 3)', 'hot'],
++      ['plain', undefined],
++      ['', undefined],
++    ]);
++  });
++});
++
++describe('text in sequence diagrams', () => {
++  it('reads bold, italic and links', () => {
++    expect(runs('a **bold** and *italic* word')).toEqual([
++      'a ',
++      'b bold',
++      ' and ',
++      'i italic',
++      ' word',
++    ]);
++    expect(runs('<b>x</b> <em>y</em>')).toEqual(['b x', ' ', 'i y']);
++    expect(runs('see [the docs](https://example.com/a?b=1&c=2#d;e)')).toEqual([
++      'see ',
++      'https://example.com/a?b=1&c=2#d;e the docs',
++    ]);
++  });
++
++  it.each([
++    '2 * 3 * 4',
++    'a**b**c',
++    '*.js, *.ts',
++    'count(*), sum(*)',
++    'f(*args, **kwargs)',
++    '[x](javascript:alert(1))',
++    '[x](data:text/html,1)',
++    '[a] (b)',
++  ])('leaves %s as it is', (text) => {
++    expect(markText(text, [])).toBe(text);
++  });
++
++  it('is measured without the marks', () => {
++    expect(stripTextMarks(markText('**a** *b* [c](https://example.com)', []))).toBe('a b c');
++  });
++});
++
++describe('future participants', () => {
++  it('keep their place in a box until they are created', async () => {
++    const db = await parse(`
++      box Team
++        participant A
++        future participant W as Worker
++      end
++      participant B
++      A->>B: first
++      create participant W
++      A->>W: start`);
++    expect([...db.getActors().keys()]).toEqual(['A', 'W', 'B']);
++    expect(db.getBoxes()[0].actorKeys).toEqual(['A', 'W']);
++    expect(db.getCreatedActors().get('W')).toBe(1);
++    expect(db.getActor('W').description).toBe('Worker');
++  });
++
++  it('have to be created, and before they are used', async () => {
++    await expect(parse('future participant W\nA->>B: x')).rejects.toThrow(/create participant/);
++    await expect(parse('future participant W\nA->>W: x\ncreate participant W')).rejects.toThrow(
++      /used before/
++    );
++  });
++});
+diff --git a/packages/mermaid/src/diagrams/sequence/sequenceStyles.ts b/packages/mermaid/src/diagrams/sequence/sequenceStyles.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..77d3d6dd319af48e8036a14c2fd32ff6630fe122
+--- /dev/null
++++ b/packages/mermaid/src/diagrams/sequence/sequenceStyles.ts
+@@ -0,0 +1,274 @@
++import { log } from '../../logger.js';
++
++/**
++ * Colors and lines for the parts of a sequence diagram: `classDef`, `class`, `style` and `:::name`,
++ * with the same meaning as in flowcharts.
++ */
++export type SequenceStyle = Record<string, string>;
++
++export type StyleStatement =
++  | { type: 'classDef'; names: string[]; style: SequenceStyle }
++  | { type: 'style'; actors: string[]; style: SequenceStyle }
++  | { type: 'class'; actors: string[]; name: string };
++
++const SHAPE_PROPERTIES = new Set([
++  'fill',
++  'fill-opacity',
++  'opacity',
++  'stroke',
++  'stroke-dasharray',
++  'stroke-opacity',
++  'stroke-width',
++]);
++// No font-size or font-family: the layout is measured before styles are known.
++const TEXT_PROPERTIES = new Set(['color', 'font-style', 'font-weight', 'text-decoration']);
++
++const PROPERTY_START =
++  /^(?:background|border|color|fill|filter|font|opacity|stroke|text|rx|ry)[a-z-]*\s*:/i;
++// Values are set one by one through the CSSOM, so they can't end a declaration or a rule. This also
++// keeps out everything that could load something, such as url().
++const SAFE_VALUE = /^[\s\w#%'()+,./-]+$/;
++const UNSAFE_FUNCTION = /(?:url|image|image-set|src|expression|attr|var|env)\s*\(/i;
++
++/** Splits at commas and semicolons, but not inside rgb(1, 2, 3). */
++const splitDeclarations = (text: string): string[] => text.split(/[,;](?![^(]*\))/);
++
++export const parseStyle = (text: string): SequenceStyle => {
++  const style: SequenceStyle = {};
++  // encodeEntities() takes `#fff;` for an HTML entity
++  const decoded = text.replace(/ﬂ°°?(\w+)¶ß/g, '#$1;');
++  for (const declaration of splitDeclarations(decoded)) {
++    const colon = declaration.indexOf(':');
++    if (colon < 0) {
++      if (declaration.trim()) {
++        log.warn(`Sequence diagram: "${declaration.trim()}" is not a style and is ignored`);
++      }
++      continue;
++    }
++    const property = declaration.slice(0, colon).trim().toLowerCase();
++    const value = declaration.slice(colon + 1).trim();
++    if (!SHAPE_PROPERTIES.has(property) && !TEXT_PROPERTIES.has(property)) {
++      log.warn(`Sequence diagram: the style property "${property}" is not supported`);
++    } else if (!SAFE_VALUE.test(value) || UNSAFE_FUNCTION.test(value)) {
++      log.warn(`Sequence diagram: the value of "${property}" is not allowed`);
++    } else {
++      style[property] = value;
++    }
++  }
++  return style;
++};
++
++const splitNames = (text: string): string[] =>
++  text
++    .split(',')
++    .map((name) => name.trim())
++    .filter(Boolean);
++
++const parseStatement = (line: string): StyleStatement | undefined => {
++  const match = /^\s*(classdef|class|style)[\t ]+(.+?)\s*;?\s*$/i.exec(line);
++  if (!match) {
++    return undefined;
++  }
++  const [, keyword, rest] = match;
++  if (keyword.toLowerCase() === 'class') {
++    const parts = /^([^()+:;<>]+?)[\t ]+([\w-]+)$/.exec(rest);
++    return parts ? { type: 'class', actors: splitNames(parts[1]), name: parts[2] } : undefined;
++  }
++  // `style guide->>Bob: hello` is still a message from "style guide"
++  const parts = /^([^()+:;<>]+?)[\t ]+([a-z-]+\s*:.*)$/i.exec(rest);
++  if (!parts || !PROPERTY_START.test(parts[2])) {
++    return undefined;
++  }
++  const names = splitNames(parts[1]);
++  const style = parseStyle(parts[2]);
++  return keyword.toLowerCase() === 'style'
++    ? { type: 'style', actors: names, style }
++    : { type: 'classDef', names, style };
++};
++
++/**
++ * Takes the style statements out of the text. They are read here and not in the grammar because a
++ * style has `#` in it, which starts a comment in a sequence diagram, and because this way the words
++ * stay usable as names of participants. Every line keeps its number for error messages.
++ */
++export const extractStyleStatements = (
++  text: string
++): { text: string; statements: StyleStatement[] } => {
++  const statements: StyleStatement[] = [];
++  let inDescription = false;
++  const lines = text.split('\n').map((line) => {
++    if (inDescription || /^\s*accdescr\s*{/i.test(line)) {
++      inDescription = !line.includes('}');
++      return line;
++    }
++    const statement = parseStatement(line);
++    if (!statement) {
++      return line;
++    }
++    statements.push(statement);
++    return '';
++  });
++  return { text: lines.join('\n'), statements };
++};
++
++export const isBold = (style?: SequenceStyle): boolean => {
++  const weight = style?.['font-weight'] ?? '';
++  return /^bold(?:er)?$/.test(weight) || Number(weight) >= 600;
++};
++
++const setStyle = (element: Element, property: string, value: string) =>
++  (element as SVGElement).style.setProperty(property, value);
++
++const styleShape = (element: Element, style: SequenceStyle, except: string[] = []) => {
++  for (const [property, value] of Object.entries(style)) {
++    if (SHAPE_PROPERTIES.has(property) && !except.includes(property)) {
++      setStyle(element, property, value);
++    }
++  }
++};
++
++const styleText = (element: Element, style: SequenceStyle) => {
++  const isHtml = element.namespaceURI === 'http://www.w3.org/1999/xhtml';
++  for (const [property, value] of Object.entries(style)) {
++    if (TEXT_PROPERTIES.has(property)) {
++      setStyle(element, property === 'color' && !isHtml ? 'fill' : property, value);
++    }
++  }
++};
++
++const TEXT_SELECTOR = 'text, text > tspan, foreignObject div';
++const SHAPE_SELECTOR = 'rect, circle, ellipse, path, polygon, line';
++
++const within = (elements: Element[], selector: string): Element[] =>
++  elements.flatMap((element) => [
++    ...(element.matches(selector) ? [element] : []),
++    ...element.querySelectorAll(selector),
++  ]);
++
++/** Call it before drawing. What it returns gives the new children of `parent`, at its start or end. */
++const watchDrawn = (parent: Element): (() => Element[]) => {
++  const { firstElementChild: first, lastElementChild: last } = parent;
++  return () => {
++    const drawn: Element[] = [];
++    for (let el = parent.firstElementChild; el && el !== first; el = el.nextElementSibling) {
++      drawn.push(el);
++    }
++    for (let el = last?.nextElementSibling; el; el = el.nextElementSibling) {
++      drawn.push(el);
++    }
++    return drawn;
++  };
++};
++
++/**
++ * Draws one part of the diagram and, if it has a style, applies it to what was drawn. Without a
++ * style this is just `draw()`, so that other diagrams are drawn exactly as before.
++ */
++export const drawStyled = <T>(
++  parent: { node: () => Element | null },
++  draw: () => T,
++  style: SequenceStyle | undefined,
++  applyStyle: (drawn: Element[], style: SequenceStyle) => void
++): T => {
++  const element = style && parent.node();
++  if (!style || !element) {
++    return draw();
++  }
++  const getDrawn = watchDrawn(element);
++  const result = draw();
++  if (result instanceof Promise) {
++    return result.then((value) => {
++      applyStyle(getDrawn(), style);
++      return value;
++    }) as T;
++  }
++  applyStyle(getDrawn(), style);
++  return result;
++};
++
++/** An arrowhead is shared by all lines, so a line with its own color needs its own copy. */
++const colorMarkers = (line: Element, color: string) => {
++  for (const attribute of ['marker-start', 'marker-end']) {
++    const reference = /^(.*#)(.+)\)$/.exec(line.getAttribute(attribute) ?? '');
++    if (!reference) {
++      continue;
++    }
++    const [, prefix, id] = reference;
++    const newId = `${id}-${color.replace(/[^\w-]/g, '_')}`;
++    const svg = line.closest('svg');
++    if (!svg?.querySelector(`[id="${newId}"]`)) {
++      const marker = svg?.querySelector(`[id="${id}"]`);
++      if (!marker) {
++        continue;
++      }
++      const copy = marker.cloneNode(true) as Element;
++      copy.setAttribute('id', newId);
++      copy.querySelectorAll(SHAPE_SELECTOR).forEach((shape) => {
++        setStyle(shape, 'stroke', color);
++        if (shape.getAttribute('fill') !== 'none') {
++          setStyle(shape, 'fill', color);
++        }
++      });
++      marker.after(copy);
++    }
++    line.setAttribute(attribute, `${prefix}${newId})`);
++  }
++};
++
++export const styleActor = (drawn: Element[], style: SequenceStyle) => {
++  for (const shape of within(drawn, SHAPE_SELECTOR)) {
++    if (shape.closest('defs, symbol')) {
++      continue;
++    }
++    if (shape.classList.contains('actor-line')) {
++      // the lifeline follows the color of the box, nothing else
++      if (style.stroke) {
++        setStyle(shape, 'stroke', style.stroke);
++      }
++    } else {
++      styleShape(shape, style);
++      if (style.stroke) {
++        colorMarkers(shape, style.stroke);
++      }
++    }
++  }
++  within(drawn, TEXT_SELECTOR).forEach((text) => styleText(text, style));
++};
++
++export const styleNote = (drawn: Element[], style: SequenceStyle) => {
++  within(drawn, 'rect').forEach((rect) => styleShape(rect, style));
++  within(drawn, TEXT_SELECTOR).forEach((text) => styleText(text, style));
++};
++
++export const styleMessage = (drawn: Element[], style: SequenceStyle) => {
++  for (const line of within(drawn, '.messageLine0, .messageLine1')) {
++    styleShape(line, style, ['fill', 'fill-opacity']);
++    if (style.stroke) {
++      colorMarkers(line, style.stroke);
++    }
++  }
++  if (style.stroke) {
++    within(drawn, 'circle').forEach((circle) => {
++      setStyle(circle, 'fill', style.stroke);
++      setStyle(circle, 'stroke', style.stroke);
++    });
++  }
++  within(drawn, '.messageText, foreignObject div').forEach((text) => styleText(text, style));
++};
++
++/** The frame of a loop, alt, opt, par, critical or break. Its background is drawn separately. */
++export const styleFrame = (drawn: Element[], style: SequenceStyle) => {
++  within(drawn, '.loopLine').forEach((line) => styleShape(line, style, ['fill', 'fill-opacity']));
++  if (style.stroke) {
++    within(drawn, '.labelBox').forEach((label) => setStyle(label, 'stroke', style.stroke));
++  }
++  within(
++    drawn,
++    '.loopText, .loopText > tspan, .sectionTitle, .sectionTitle > tspan, foreignObject div'
++  ).forEach((text) => styleText(text, style));
++};
++
++export const styleArea = (drawn: Element[], style: SequenceStyle) => {
++  within(drawn, 'rect').forEach((rect) => styleShape(rect, style));
++  within(drawn, TEXT_SELECTOR).forEach((text) => styleText(text, style));
++};
+diff --git a/packages/mermaid/src/diagrams/sequence/sequenceText.ts b/packages/mermaid/src/diagrams/sequence/sequenceText.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fb699b62f58349b9cca3705848874058a81f8a4a
+--- /dev/null
++++ b/packages/mermaid/src/diagrams/sequence/sequenceText.ts
+@@ -0,0 +1,90 @@
++/**
++ * Bold, italic and links in the messages, notes and frame titles of a sequence diagram.
++ *
++ * The text is measured, wrapped and split into lines as a plain string in many places. So the marks
++ * are stored in it as single characters from the private use area, which are not measured and not
++ * shown, and become elements only when the text is drawn.
++ */
++const BOLD_ON = '\uF8E0';
++const BOLD_OFF = '\uF8E1';
++const ITALIC_ON = '\uF8E2';
++const ITALIC_OFF = '\uF8E3';
++const LINK_ON = '\uF8E4';
++const LINK_OFF = '\uF8E5';
++const FIRST_DIGIT = 0xf8e8; // the number of the link, in base 8
++
++const MARKS = /[\uF8E0-\uF8EF]/g;
++const HAS_MARKS = /[\uF8E0-\uF8EF]/;
++
++const LINK = /\[([^\n[\]]+)]\(((?:https?:\/\/|mailto:)[^\s()<>]+)\)/gi;
++// The stars have to hug a word: `2 * 3 * 4`, `a**b**c`, `*.js, *.ts` and `count(*), sum(*)` are not
++// formatting.
++const BOLD = /(^|[^\w*])\*\*(?=[^\s*])([^\n*]*[^\s*])\*\*(?![\w*])/g;
++const ITALIC =
++  /(^|[^\w*])\*(?=["'(\p{L}\p{N}\uF8E0-\uF8EF])([^\n*]*["')\p{L}\p{N}!.?\uF8E0-\uF8EF])\*(?![\w*])/gu;
++const BOLD_TAG = /<(b|strong)>(.*?)<\/\1>/gi;
++const ITALIC_TAG = /<(i|em)>(.*?)<\/\1>/gi;
++
++const linkNumber = (index: number) =>
++  [...index.toString(8)].map((digit) => String.fromCharCode(FIRST_DIGIT + Number(digit))).join('');
++
++export const stripTextMarks = (text: string): string => text.replace(MARKS, '');
++
++/** Bold text is wider, so it has to be measured as bold. */
++export const hasBold = (text: string): boolean => text.includes(BOLD_ON);
++
++export const markBold = (text: string): string => `${BOLD_ON}${text}${BOLD_OFF}`;
++
++/**
++ * @param text - The text as written in the diagram
++ * @param links - Gets the addresses. Without it, links are left as they are written.
++ */
++export const markText = (text: string, links?: string[]): string => {
++  let marked = stripTextMarks(text);
++  if (links) {
++    marked = marked.replace(LINK, (_, label: string, url: string) => {
++      links.push(url);
++      return `${LINK_ON}${linkNumber(links.length - 1)}${label}${LINK_OFF}`;
++    });
++  }
++  return marked
++    .replace(BOLD_TAG, `${BOLD_ON}$2${BOLD_OFF}`)
++    .replace(ITALIC_TAG, `${ITALIC_ON}$2${ITALIC_OFF}`)
++    .replace(BOLD, `$1${BOLD_ON}$2${BOLD_OFF}`)
++    .replace(ITALIC, `$1${ITALIC_ON}$2${ITALIC_OFF}`);
++};
++
++interface TextRun {
++  text: string;
++  bold: boolean;
++  italic: boolean;
++  link?: number;
++}
++
++/** Reads marked lines one after the other: a mark can start in one line and end in a later one. */
++export const createRunReader = () => {
++  let bold = false;
++  let italic = false;
++  let link: number | undefined;
++  return (line: string): TextRun[] | undefined => {
++    if (!HAS_MARKS.test(line) && !bold && !italic && link === undefined) {
++      return undefined;
++    }
++    const runs: TextRun[] = [];
++    for (const part of line.split(/(\uF8E4[\uF8E8-\uF8EF]+|[\uF8E0-\uF8E3\uF8E5])/)) {
++      if (part === BOLD_ON || part === BOLD_OFF) {
++        bold = part === BOLD_ON;
++      } else if (part === ITALIC_ON || part === ITALIC_OFF) {
++        italic = part === ITALIC_ON;
++      } else if (part === LINK_OFF) {
++        link = undefined;
++      } else if (part.startsWith(LINK_ON)) {
++        const digits = [...part.slice(1)].map((char) => char.charCodeAt(0) - FIRST_DIGIT);
++        link = parseInt(digits.join(''), 8);
++      } else if (part) {
++        runs.push({ text: part, bold, italic, link });
++      }
++    }
++    return runs;
++  };
++};
+diff --git a/packages/mermaid/src/diagrams/sequence/svgDraw.js b/packages/mermaid/src/diagrams/sequence/svgDraw.js
+index c6cb9d5ef5ebcbfaee591884ac12460f70ad2916..3e57821858b10d8ab583f72ea6ec1e373535db47 100644
+--- a/packages/mermaid/src/diagrams/sequence/svgDraw.js
++++ b/packages/mermaid/src/diagrams/sequence/svgDraw.js
+@@ -7,6 +7,7 @@ import common, {
+   renderKatexSanitized,
+ } from '../common/common.js';
+ import * as svgDrawCommon from '../common/svgDrawCommon.js';
++import { createRunReader } from './sequenceText.js';
+ import { GLYPH_BAND_HEIGHT, actorLabelHeight, footerBands, headerBands } from './actorBands.js';
+ 
+ export const ACTOR_TYPE_WIDTH = 18 * 2;
+@@ -189,7 +190,30 @@ export const drawKatex = async function (elem, textData, msgModel = null) {
+   return [textElem];
+ };
+ 
++/** Puts bold, italic and linked parts into a text element. */
++const appendRuns = (parent, runs, links = []) => {
++  for (const { text, bold, italic, link } of runs) {
++    let target = parent;
++    if (links[link] !== undefined) {
++      target = parent
++        .append('a')
++        .attr('xlink:href', sanitizeUrl(links[link]))
++        .attr('target', '_blank')
++        .attr('rel', 'noopener noreferrer')
++        .style('text-decoration', 'underline');
++    }
++    const run = target.append('tspan').text(text);
++    if (bold) {
++      run.style('font-weight', 'bold');
++    }
++    if (italic) {
++      run.style('font-style', 'italic');
++    }
++  }
++};
++
+ export const drawText = function (elem, textData) {
++  const readRuns = createRunReader();
+   let prevTextHeight = 0;
+   let textHeight = 0;
+   const lines = textData.text.split(common.lineBreakRegex);
+@@ -296,13 +320,20 @@ export const drawText = function (elem, textData) {
+     }
+ 
+     const text = line || ZERO_WIDTH_SPACE;
++    const runs = readRuns(line);
+     if (textData.tspan) {
+       const span = textElem.append('tspan');
+       span.attr('x', textData.x);
+       if (textData.fill !== undefined) {
+         span.attr('fill', textData.fill);
+       }
+-      span.text(text);
++      if (runs) {
++        appendRuns(span, runs, textData.links);
++      } else {
++        span.text(text);
++      }
++    } else if (runs) {
++      appendRuns(textElem, runs, textData.links);
+     } else {
+       textElem.text(text);
+     }
+diff --git a/packages/mermaid/src/diagrams/sequence/types.ts b/packages/mermaid/src/diagrams/sequence/types.ts
+index c25463ac61d921768dcabe3b40e8264c21620973..8d85e2bdc3b9772e793609fb9c0504526084ea85 100644
+--- a/packages/mermaid/src/diagrams/sequence/types.ts
++++ b/packages/mermaid/src/diagrams/sequence/types.ts
+@@ -3,6 +3,7 @@ export interface Box {
+   wrap: boolean;
+   fill: string;
+   actorKeys: string[];
++  cssClass?: string;
+ }
+ 
+ export interface Actor {
+@@ -36,6 +37,7 @@ export interface Message {
+   activate?: boolean;
+   placement?: string;
+   centralConnection?: number;
++  cssClass?: string;
+ }
+ 
+ export interface AddMessageParams {
+@@ -48,6 +50,7 @@ export interface AddMessageParams {
+     | 'sequenceIndex'
+     | 'addParticipant'
+     | 'createParticipant'
++    | 'futureParticipant'
+     | 'destroyParticipant'
+     | 'activeStart'
+     | 'activeEnd'
+diff --git a/packages/mermaid/src/docs/syntax/sequenceDiagram.md b/packages/mermaid/src/docs/syntax/sequenceDiagram.md
+index 17209f44453b564f9559a7b36fa109962e72d730..3b6be31304793347d02574cf550c51816459d7e5 100644
+--- a/packages/mermaid/src/docs/syntax/sequenceDiagram.md
++++ b/packages/mermaid/src/docs/syntax/sequenceDiagram.md
+@@ -265,6 +265,22 @@ sequenceDiagram
+     Bob->>Alice: I agree
+ ```
+ 
++#### Future participants
++
++A participant that is created later can have its place from the start, for example inside a box. Declare it with `future`:
++
++```mermaid-example
++sequenceDiagram
++    box Aqua Team
++    participant A as Alice
++    future participant C as Carl
++    end
++    participant B as Bob
++    A->>B: Who can help?
++    create participant C
++    A->>C: Hi Carl!
++```
++
+ ### Grouping / Box
+ 
+ The actor(s) can be grouped in vertical boxes. You can define a color (if not, it will be transparent) and/or a descriptive label using the following notation:
+@@ -464,6 +480,18 @@ sequenceDiagram
+     Note over Alice,John: A typical interaction<br/>But now in two lines
+ ```
+ 
++## Bold, italic and links
++
++Messages and notes can have **bold** text, _italic_ text and links. A link starts with `https://`, `http://` or `mailto:`.
++
++```mermaid-example
++sequenceDiagram
++    Alice->>John: **Hello** John, *how are you?*
++    Note over Alice,John: See the [documentation](https://mermaid.js.org/intro/)
++```
++
++The stars have to be next to the word, so `2 * 3 * 4` and `**kwargs` stay as they are. `<b>` and `<i>` work too.
++
+ ## Loops
+ 
+ It is possible to express loops in a sequence diagram. This is done by the notation
+@@ -783,6 +811,36 @@ sequenceDiagram
+ 
+ Styling of a sequence diagram is done by defining a number of css classes. During rendering these classes are extracted from the file located at src/themes/sequence.scss
+ 
++### Styling parts of a diagram
++
++`classDef`, `class`, `style` and `:::` work as in flowcharts.
++
++```mermaid-example
++sequenceDiagram
++    classDef store fill:#e3f6f5,stroke:#0f766e,color:#134e4a
++    classDef fail stroke:#dc2626,color:#b91c1c
++    classDef warn fill:#fef3c7,stroke:#d97706,color:#92400e
++    participant A as API
++    participant D:::store as Orders
++    style A fill:#ede9fe,stroke:#7c3aed
++    loop:::warn Up to 3 times
++      A->>D: save the order
++      D--xA:::fail: no answer
++    end
++    Note over A,D:::warn: The order stays in the queue
++```
++
++| What                                                               | How                               |
++| ------------------------------------------------------------------ | --------------------------------- |
++| A participant                                                      | `participant A:::store as Orders` |
++| Participants, later in the text                                    | `class A,B store`                 |
++| One participant, without a class                                   | `style A fill:#ede9fe`            |
++| A message and its arrow                                            | `A->>B:::fail: no answer`         |
++| A note                                                             | `Note over A,B:::warn: text`      |
++| `loop`, `alt`, `opt`, `par`, `critical`, `break`, `rect` and `box` | `loop:::warn Up to 3 times`       |
++
++The properties are `fill`, `fill-opacity`, `stroke`, `stroke-width`, `stroke-dasharray`, `stroke-opacity`, `opacity`, and for the text `color`, `font-weight`, `font-style` and `text-decoration`.
++
+ ### Classes used
+ 
+ | Class          | Description                                                    |
+diff --git a/packages/mermaid/src/utils.ts b/packages/mermaid/src/utils.ts
+index 48ac4a60cd2b51f54416996aa37539ac7fd54c0c..7a0161a3bcf95cf52abc6c760b320d4ca4310b5b 100644
+--- a/packages/mermaid/src/utils.ts
++++ b/packages/mermaid/src/utils.ts
+@@ -23,6 +23,7 @@ import {
+   curveStepBefore,
+   select,
+ } from 'd3';
++import { hasBold, stripTextMarks } from './diagrams/sequence/sequenceText.js';
+ import common from './diagrams/common/common.js';
+ import { sanitizeDirective } from './utils/sanitizeDirective.js';
+ import { log } from './logger.js';
+@@ -715,12 +716,12 @@ export const calculateTextDimensions: (
+       const dim = { width: 0, height: 0, lineHeight: 0 };
+       for (const line of lines) {
+         const textObj = getTextObj();
+-        textObj.text = line || ZERO_WIDTH_SPACE;
++        textObj.text = stripTextMarks(line) || ZERO_WIDTH_SPACE;
+         // @ts-ignore TODO: Fix D3 types
+         const textElem = drawSimpleText(g, textObj)
+           // @ts-ignore TODO: Fix D3 types
+           .style('font-size', _fontSizePx)
+-          .style('font-weight', fontWeight)
++          .style('font-weight', hasBold(text) ? 'bold' : fontWeight)
+           .style('font-family', fontFamily);
+ 
+         const bBox = (textElem._groups || textElem)[0][0].getBBox();

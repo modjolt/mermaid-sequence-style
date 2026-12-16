@@ -1,0 +1,1 @@
+I want sequence diagrams in Mermaid that I can style: colors for participants, arrows, notes and frames with classDef, class, style and :::name, bold and italic text, links in messages and notes, and participants that are created later inside a box (mermaid-js/mermaid#523, #1844, #1279, #5023)

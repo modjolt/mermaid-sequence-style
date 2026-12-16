@@ -1,0 +1,142 @@
+{
+  "apexMod": 2,
+  "minEngine": "0.1.0",
+  "madeWith": "0.4.0-rc.6",
+  "id": "sequence-style",
+  "title": "I want sequence diagrams in Mermaid that I can style: colors for…",
+  "author": "ModJolt",
+  "app": "mermaid-js/mermaid",
+  "upstream": "https://github.com/mermaid-js/mermaid",
+  "base": {
+    "ref": "mermaid@12.4.1",
+    "sha": "9667c1be1b0735890aa3d2663b4bc3a9cd5be613"
+  },
+  "requires": [],
+  "checks": [
+    {
+      "name": "styles",
+      "run": "node \"$MODJOLT_CHECKS/sequence-style.mjs\" styles",
+      "timeout": 120
+    },
+    {
+      "name": "text-marks",
+      "run": "node \"$MODJOLT_CHECKS/sequence-style.mjs\" text",
+      "timeout": 120
+    },
+    {
+      "name": "links",
+      "run": "node \"$MODJOLT_CHECKS/sequence-style.mjs\" links",
+      "timeout": 120
+    },
+    {
+      "name": "future-participant",
+      "run": "node \"$MODJOLT_CHECKS/sequence-style.mjs\" future",
+      "timeout": 120
+    },
+    {
+      "name": "stock-unchanged",
+      "run": "node \"$MODJOLT_CHECKS/sequence-style.mjs\" stock",
+      "timeout": 120
+    }
+  ],
+  "files": [
+    "packages/mermaid/src/diagrams/sequence/parser/sequenceDiagram.jison",
+    "packages/mermaid/src/diagrams/sequence/sequenceDb.ts",
+    "packages/mermaid/src/diagrams/sequence/sequenceDiagram.ts",
+    "packages/mermaid/src/diagrams/sequence/sequenceRenderer.ts",
+    "packages/mermaid/src/diagrams/sequence/sequenceStyles.spec.ts",
+    "packages/mermaid/src/diagrams/sequence/sequenceStyles.ts",
+    "packages/mermaid/src/diagrams/sequence/sequenceText.ts",
+    "packages/mermaid/src/diagrams/sequence/svgDraw.js",
+    "packages/mermaid/src/diagrams/sequence/types.ts",
+    "packages/mermaid/src/docs/syntax/sequenceDiagram.md",
+    "packages/mermaid/src/utils.ts"
+  ],
+  "guards": [
+    "stock-unchanged"
+  ],
+  "evidence": {
+    "state": "verified",
+    "proven": [
+      "styles",
+      "text-marks",
+      "links",
+      "future-participant"
+    ],
+    "guards": [
+      "stock-unchanged"
+    ],
+    "on": {
+      "version": "mermaid@12.4.1",
+      "commit": "9667c1be1b0735890aa3d2663b4bc3a9cd5be613",
+      "os": "darwin-arm64",
+      "osVersion": "27.3",
+      "node": "22.22.1",
+      "date": "2026-12-16"
+    },
+    "record": {
+      "status": "verified",
+      "state": "verified",
+      "ref": "mermaid@12.4.1",
+      "commit": "9667c1be1b0735890aa3d2663b4bc3a9cd5be613",
+      "content": "a0addfd6d91b3ac12498549ec448a82751f42ac532671335b8581c8d4f137daf",
+      "refKind": "tag",
+      "env": {
+        "os": "darwin",
+        "arch": "arm64",
+        "where": "host",
+        "osVersion": "27.3"
+      },
+      "checks": [
+        {
+          "name": "styles",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "text-marks",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "links",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "future-participant",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "stock-unchanged",
+          "role": "guard",
+          "result": "pass"
+        }
+      ],
+      "date": "2026-12-16",
+      "exact": true
+    },
+    "appTests": "run by the author with this mod (`modjolt test`): the app's own tests pass with your mods"
+  },
+  "setup": {
+    "install": "corepack pnpm install --frozen-lockfile --ignore-scripts",
+    "test": "corepack pnpm exec vitest run",
+    "hints": [
+      "package.json has a build script (pnpm build:esbuild && pnpm build:types). If the app must be built before it runs: modjolt config build \"npm run build\"",
+      "the test script chains several suites with &&; a failure in the first hides the rest. Consider: modjolt config test \"<suite one>; <suite two>\""
+    ],
+    "build": "node --import tsx --input-type=module -e \"import { build } from 'esbuild'; const { defaultOptions, getBuildConfig } = await import('./.esbuild/util.ts'); const { packageOptions: p } = await import('./.build/common.ts'); const { generateLangium } = await import('./.build/generateLangium.ts'); await generateLangium(); for (const core of [false, true]) await build(getBuildConfig({ ...defaultOptions, options: p.parser, core })); await build(getBuildConfig({ ...defaultOptions, options: p.mermaid, format: 'iife', minify: true }))\""
+  },
+  "hash": "a0addfd6d91b3ac12498549ec448a82751f42ac532671335b8581c8d4f137daf",
+  "listing": {
+    "description": "I want sequence diagrams in Mermaid that I can style: colors for…, for mermaid-js/mermaid mermaid@12.4.1. Community mod by ModJolt. Not reviewed by ModJolt. Runs on macOS. Linux not recorded.",
+    "topics": [
+      "vibe-modding",
+      "modjolt-mod",
+      "mermaid-mod",
+      "mermaid",
+      "typescript"
+    ]
+  }
+}
