@@ -85,7 +85,7 @@ The result is `packages/mermaid/dist/mermaid.min.js`.
 
 | | Application runtime | Check record |
 |---|---|---|
-| macOS | Native. Installed, built and the feature tried on a Mac, 2026-12-16, with ModJolt 0.4.0-rc.6. | Its checks need a browser and do not run on a Mac when you add the mod. They passed on the maintainers' Mac when the mod was saved, 2026-12-16. Code: Mermaid mermaid@12.4.1, mod tree `062499d56311abc9013b61e189dcffb99cb1cde0`. Evidence: `sequence-style/images/sequence-style.gif` in that tree. Checks: `styles`, `text-marks`, `links`, `future-participant` and `stock-unchanged`. |
+| macOS | Native. Installed, built and the feature tried on a Mac, 2026-12-17, with ModJolt 0.4.0-rc.6. | Its checks need a browser and do not run on a Mac when you add the mod. They passed on the maintainers' Mac when the mod was saved, 2026-12-16. Code: Mermaid mermaid@12.4.1, mod tree `062499d56311abc9013b61e189dcffb99cb1cde0`. Evidence: `sequence-style/images/sequence-style.gif` in that tree. Checks: `styles`, `text-marks`, `links`, `future-participant` and `stock-unchanged`. |
 | Linux | The app can run on Linux. | Not recorded. |
 
 Checked with Node.js 22. The build makes one file, packages/mermaid/dist/mermaid.min.js, in a few seconds.
