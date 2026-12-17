@@ -5,8 +5,6 @@
 
 **Official ModJolt mod.** Not endorsed by the Mermaid project.
 
-**Runs on macOS.** Its checks need a browser, so they do not run on a Mac: ModJolt adds the mod and marks it NOT CHECKED ON THIS MAC. Not tried on Linux yet.
-
 ![Typing in the diagram text on the left; on the right the arrow turns red, participants, loop and note get colors, text turns bold and italic, a link appears, and a worker is created later inside its box](images/sequence-style.gif)
 
 **Try it now, nothing to install:** download [`mermaid-sequence-style.html`](https://github.com/modjolt/mermaid-sequence-style/releases/latest/download/mermaid-sequence-style.html) (6 MB) and open it in your browser. Write on the left, see the diagram on the right, save it as SVG or PNG. Your text stays on your computer.
@@ -23,6 +21,8 @@ It also covers [the color of a note](https://github.com/mermaid-js/mermaid/issue
 **Asked for in** [mermaid #523](https://github.com/mermaid-js/mermaid/issues/523) ([our answer](https://github.com/mermaid-js/mermaid/issues/523#issuecomment-7785381788)), [mermaid #1279](https://github.com/mermaid-js/mermaid/issues/1279), [mermaid #5023](https://github.com/mermaid-js/mermaid/issues/5023), [mermaid #1844](https://github.com/mermaid-js/mermaid/issues/1844), [mermaid #2079](https://github.com/mermaid-js/mermaid/issues/2079), [mermaid #2687](https://github.com/mermaid-js/mermaid/issues/2687).
 
 ## Install
+
+**Runs on macOS.** Its checks need a browser, so they do not run on a Mac: ModJolt adds the mod and marks it NOT CHECKED ON THIS MAC. Not tried on Linux yet.
 
 **1.** Once, in Claude Code:
 
