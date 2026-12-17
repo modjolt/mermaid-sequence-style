@@ -9,14 +9,15 @@
 
 **Try it now, nothing to install:** download [`mermaid-sequence-style.html`](https://github.com/modjolt/mermaid-sequence-style/releases/latest/download/mermaid-sequence-style.html) (6 MB) and open it in your browser. Write on the left, see the diagram on the right, save it as SVG or PNG. Your text stays on your computer.
 
-One change to [Mermaid](https://github.com/mermaid-js/mermaid) **12.4.1** for four open requests (votes counted on 2026-12-16):
+For [Mermaid](https://github.com/mermaid-js/mermaid) **12.4.1**. It answers four open requests (votes counted on 2026-12-16):
 
 - [Style parts of a sequence diagram](https://github.com/mermaid-js/mermaid/issues/523): 475 votes, open since 2017
-- [Links](https://github.com/mermaid-js/mermaid/issues/1279): 77 votes
 - [Create a participant inside a box](https://github.com/mermaid-js/mermaid/issues/5023): 59 votes
-- [Bold text](https://github.com/mermaid-js/mermaid/issues/1844): 48 votes
+- [The color of a note](https://github.com/mermaid-js/mermaid/issues/2079) and [the color of one arrow](https://github.com/mermaid-js/mermaid/issues/2687)
 
-It also covers [the color of a note](https://github.com/mermaid-js/mermaid/issues/2079) and [the color of one arrow](https://github.com/mermaid-js/mermaid/issues/2687). Diagrams without the new syntax are drawn exactly as before.
+**Already on Mermaid 13?** It came out on 2026-12-16 and draws [bold text](https://github.com/mermaid-js/mermaid/issues/1844) and [links](https://github.com/mermaid-js/mermaid/issues/1279) in sequence diagrams by itself, so for those two you don't need this mod. Colors and `future participant` are not in 13.0.0: we ran the examples on this page in it on 2026-12-17. This mod is for 12.4.1 and does not work on 13 yet.
+
+Diagrams without the new syntax are drawn exactly as before.
 
 **Asked for in** [mermaid #523](https://github.com/mermaid-js/mermaid/issues/523) ([our answer](https://github.com/mermaid-js/mermaid/issues/523#issuecomment-7785381788)), [mermaid #1279](https://github.com/mermaid-js/mermaid/issues/1279), [mermaid #5023](https://github.com/mermaid-js/mermaid/issues/5023), [mermaid #1844](https://github.com/mermaid-js/mermaid/issues/1844), [mermaid #2079](https://github.com/mermaid-js/mermaid/issues/2079), [mermaid #2687](https://github.com/mermaid-js/mermaid/issues/2687).
 
