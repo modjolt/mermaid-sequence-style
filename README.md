@@ -20,6 +20,8 @@ One change to [Mermaid](https://github.com/mermaid-js/mermaid) **12.4.1** for fo
 
 It also covers [the color of a note](https://github.com/mermaid-js/mermaid/issues/2079) and [the color of one arrow](https://github.com/mermaid-js/mermaid/issues/2687). Diagrams without the new syntax are drawn exactly as before.
 
+**Asked for in** [mermaid #523](https://github.com/mermaid-js/mermaid/issues/523) ([our answer](https://github.com/mermaid-js/mermaid/issues/523#issuecomment-7785381788)), [mermaid #1279](https://github.com/mermaid-js/mermaid/issues/1279), [mermaid #5023](https://github.com/mermaid-js/mermaid/issues/5023), [mermaid #1844](https://github.com/mermaid-js/mermaid/issues/1844), [mermaid #2079](https://github.com/mermaid-js/mermaid/issues/2079), [mermaid #2687](https://github.com/mermaid-js/mermaid/issues/2687).
+
 ## Install
 
 **1.** Once, in Claude Code:
