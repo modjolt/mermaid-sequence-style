@@ -5,7 +5,7 @@
 
 **Official ModJolt mod.** Not endorsed by the Mermaid project.
 
-**Runs on macOS.** Its checks need a browser, so they do not run on a Mac: ModJolt adds the mod and marks it NOT CHECKED ON THIS MAC. Linux is not recorded.
+**Runs on macOS.** Its checks need a browser, so they do not run on a Mac: ModJolt adds the mod and marks it NOT CHECKED ON THIS MAC. Not tried on Linux yet.
 
 ![Typing in the diagram text on the left; on the right the arrow turns red, participants, loop and note get colors, text turns bold and italic, a link appears, and a worker is created later inside its box](images/sequence-style.gif)
 
